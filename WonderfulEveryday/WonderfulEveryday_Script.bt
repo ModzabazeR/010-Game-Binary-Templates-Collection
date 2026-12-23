@@ -1,0 +1,22 @@
+//      File: WonderfulEveryday_Script.bt
+//   Purpose: BGI / Ethornell scenario script Ver1.00, seen in Wonderful Everyday
+// File Mask: *
+//  ID Bytes: 42 75 72 69 6B 6F 43 6F 6D 70 69 6C 65 64
+// Offsets in the code are relative to codeStart. Opcode 3 pushes a string offset.
+// Opcode 0x7F = (source file name offset, line number). The string pool follows the code.
+LittleEndian();
+struct { char magic[28]; uint32 headerSize; } header;
+if (Strncmp(header.magic, "BurikoCompiledScriptVer1.00", 27) != 0) { Warning("Not a BGI Ver1.00 script"); return -1; }
+if (header.headerSize > 4) uchar labels[header.headerSize - 4];
+local int64 codeStart = 28 + header.headerSize;
+local int64 end = FileSize() - codeStart;
+local int64 i = 0;
+local uint32 op, v;
+while (i + 4 < end) {       // pool = lowest offset that opcode 3 or 0x7F refers to
+    op = ReadUInt(codeStart + i); v = ReadUInt(codeStart + i + 4);
+    if ((op == 3 || op == 0x7F) && v > i && v < end) end = v;
+    if (op == 0x7F) i += 12; else if (op <= 3) i += 8; else i += 4;
+}
+FSeek(codeStart);
+uint32 code[end / 4];
+while (!FEof()) { struct { string text; } str <optimize=false>; }

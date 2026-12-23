@@ -1,0 +1,23 @@
+//      File: WonderfulEveryday_ARC20.bt
+//   Purpose: BGI / Ethornell archive (BURIKO ARC20), seen in Wonderful Everyday
+// File Mask: *.arc
+//  ID Bytes: 42 55 52 49 4B 4F 20 41 52 43 32 30
+LittleEndian();
+typedef struct { char magic[12]; uint32 count; } HEADER;
+typedef struct {
+    char name[0x60];        // Shift-JIS, zero padded
+    uint32 offset;          // from the end of the entry table
+    uint32 size;            // stored size; "DSC FORMAT 1.00" data is compressed
+    uchar unknown_0x68[0x18]; // always zero in this game
+} ENTRY <read=readEntry>;
+string readEntry(ENTRY &e) { return e.name; }
+HEADER header;
+if (Strncmp(header.magic, "BURIKO ARC20", 12) != 0) { Warning("Not a BURIKO ARC20 file"); return -1; }
+ENTRY entries[header.count];
+local int64 dataStart = FTell();
+local int i;
+for (i = 0; i < header.count; i++) {
+    if (entries[i].size == 0) continue;
+    FSeek(dataStart + entries[i].offset);
+    struct { uchar data[entries[i].size]; } file <optimize=false>;
+}
