@@ -1,0 +1,59 @@
+//------------------------------------------------
+//--- 010 Editor Binary Template
+//
+//      File: SteinsGateOctet_XP3.bt
+//   Purpose: KiriKiri 2 / KiriKiri Z archive (STEINS;GATE Octet of Shifting Space, data.xp3).
+//            It also reads a decompressed index (README.md shows how to make one),
+//            because a template cannot decompress the index inside the archive.
+// File Mask: *.xp3,*.xp3idx
+//  ID Bytes: 58 50 33 0D 0A 20 0A 1A 8B 67 01
+//------------------------------------------------
+LittleEndian();
+
+typedef struct { uint32 flags <comment="bits 0-2: 1 = zlib">; uint64 offset <comment="from the start of the archive">; uint64 originalSize; uint64 archivedSize; } SEGMENT;
+
+typedef struct {
+    char tag[4];
+    uint64 size;
+    if (tag == "info") {
+        uint32 flags; uint64 originalSize; uint64 archivedSize; uint16 nameLength <comment="characters">;
+        wchar_t name[nameLength];
+    } else if (tag == "segm") SEGMENT segments[size / 28];
+    else if (tag == "adlr") uint32 adler32 <format=hex, comment="of the original data">;
+    else uchar unknown[size];
+} CHUNK <read=ReadChunk>;
+string ReadChunk(CHUNK &c) { return c.tag; }
+
+typedef struct {
+    char tag[4] <comment="File">;
+    uint64 size;
+    local int64 end = FTell() + size;
+    while (FTell() < end) CHUNK chunk;
+} FILE_ENTRY <optimize=false, read=ReadEntry>;
+string ReadEntry(FILE_ENTRY &f) { return exists(f.chunk[0].name) ? WStringToString(f.chunk[0].name) : ""; }
+
+typedef struct {
+    ubyte flag <format=hex, comment="bits 0-2: 1 = zlib; bit 7: another index follows">;
+    if ((flag & 7) == 1) { uint64 compressedSize; uint64 originalSize; uchar data[compressedSize]; }
+    else { uint64 originalSize; uchar data[originalSize]; }
+    if (flag & 0x80) uint64 nextIndex;
+} INDEX <optimize=false>;
+
+local uint64 where;
+local int entries = 0;
+if (ReadUInt(0) == 0x656C6946) {                 // "File": a decompressed index
+    while (!FEof()) { FILE_ENTRY file; entries++; }
+    Printf("%d files\n", entries);
+} else {
+    uchar magic[11];
+    if (ReadUInt(0) != 0x0D335058) { Warning("Not an XP3 archive"); return -1; }
+    uint64 indexOffset <format=hex>;
+    where = indexOffset;
+    while (1) {
+        FSeek(where);
+        INDEX index;
+        if (!(ReadUByte(where) & 0x80)) break;
+        where = index.nextIndex;
+    }
+    Printf("index at 0x%Lx, end 0x%Lx, file size 0x%Lx\n", where, FTell(), FileSize());
+}
